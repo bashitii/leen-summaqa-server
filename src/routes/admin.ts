@@ -118,6 +118,7 @@ adminRouter.delete('/products/:id', asyncHandler(async (req, res) => { const { e
 const collectionIn = z.object({
   title: z.string().trim().min(1).max(120), slug: z.string().trim().max(80).optional(), description: z.string().max(2000).nullish(),
   intro_text: z.string().max(2000).nullish(), hero_image_url: z.string().url().nullish(), is_active: z.boolean().default(true),
+  show_on_home: z.boolean().default(false),          // show this collection as a banner on the home page
   sort_order: z.number().int().default(0), editorial: z.array(z.object({ url: z.string().url(), caption: z.string().max(200).optional() })).default([]),
   product_ids: z.array(z.string().uuid()).default([]),
 });

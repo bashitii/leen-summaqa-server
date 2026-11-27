@@ -76,7 +76,7 @@ catalogRouter.get('/products/:slug', asyncHandler(async (req, res) => {
 }));
 
 catalogRouter.get('/collections', asyncHandler(async (_req, res) => {
-  const { data } = await db.from('collections').select('id,slug,title,description,hero_image_url').eq('is_active', true).order('sort_order');
+  const { data } = await db.from('collections').select('id,slug,title,description,hero_image_url,show_on_home').eq('is_active', true).order('sort_order');
   res.json(data);
 }));
 catalogRouter.get('/collections/:slug', asyncHandler(async (req, res) => {
