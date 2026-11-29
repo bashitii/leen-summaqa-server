@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { db } from '../supabase';
 import { requireAdmin } from '../middleware/auth';
 import { asyncHandler, HttpError, validate } from '../middleware/error';
+import { toWebpSizes } from '../images';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
@@ -150,8 +151,21 @@ adminRouter.post('/uploads', express.raw({ type: Object.keys(EXT), limit: '8mb' 
   // Responsive images: the admin sends the same picture three times (w=480, 960, 1600) with a shared `name`; they are stored as
   // <name>-<w>.webp and the page picks the smallest one that fits the screen (srcset). Without these fields we keep one random file name.
   const q = z.object({ name: z.string().uuid().optional(), w: z.coerce.number().refine((n) => [480, 960, 1600].includes(n)).optional() }).parse(req.query);
-  const path = q.name && q.w && type === 'image/webp' ? `${q.name}-${q.w}.webp` : `${randomUUID()}.${EXT[type]}`;
-  const { error } = await db.storage.from(bucket).upload(path, req.body, { contentType: type, cacheControl: '31536000' });   // 1-year browser cache
-  if (error) throw error;
-  res.status(201).json({ url: db.storage.from(bucket).getPublicUrl(path).data.publicUrl });
+  // Older admin pages (cached in a browser) still send the three sizes themselves: store those exactly as before.
+  if (q.name && q.w && type === 'image/webp') {
+    const path = `${q.name}-${q.w}.webp`;
+    const { error } = await db.storage.from(bucket).upload(path, req.body, { contentType: type, cacheControl: '31536000' });   // 1-year browser cache
+    if (error) throw error;
+    return void res.status(201).json({ url: db.storage.from(bucket).getPublicUrl(path).data.publicUrl });
+  }
+  // Normal path: send ONE picture, the server makes the three WebP sizes and returns the 1600px address (the one saved in the database).
+  let sizes; try { sizes = await toWebpSizes(req.body); } catch { throw new HttpError(400, 'That file could not be read as an image'); }
+  const id = randomUUID(); let url = '';
+  for (const s of sizes) {
+    const path = `${id}-${s.w}.webp`;
+    const { error } = await db.storage.from(bucket).upload(path, s.data, { contentType: 'image/webp', cacheControl: '31536000' });   // 1-year browser cache
+    if (error) throw error;
+    if (s.w === 1600) url = db.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+  }
+  res.status(201).json({ url });
 }));
